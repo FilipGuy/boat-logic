@@ -84,7 +84,7 @@ export function buildWide(){
  section='Clock and counters'
  const running=and(go,not('Done'),not(error),not('Reset'))
  const tick=add('Tick','AND',[running,not('Return')])
- delay('Return',tick,.3)
+ delay('Return',tick,.2)
  const clock=phases(tick)
  const R=bits('Work',20),rem=bits('Remainder',4),count=bits('Cycle',5)
  const started=reg('Started',go,clock)
