@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-static><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boat Logic · Build a Boat for Treasure</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./three/three.module.js","three/addons/":"./addons/"}}</script>
+<script src="./icons.js"></script></head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><path d="M18 1 34 10 18 19 2 10Z M2 13 16.6 21.5V35L2 26Z M34 13 19.4 21.5V35L34 26Z"/><path d="m9 10 9-5 9 5-9 5Z" fill="white"/></svg>Boat Logic</div>
+<span class="line"></span>
+<button id="project"><span id="name"></span><i data-lucide="chevron-down"></i></button>
+<nav>
+<button id="newBuild" class="black"><i data-lucide="plus"></i>New circuit</button>
+<button id="provider" class="glass" title="AI settings"><i data-lucide="sliders-horizontal"></i><span>AI settings</span></button>
+<button id="examples" class="glass"><i data-lucide="layout-grid"></i><span>Examples</span></button>
+<button id="history" title="Recent builds" aria-label="Recent builds" class="glass"><i data-lucide="history"></i></button>
+<button id="help" class="glass" aria-label="Help" title="Help"><i data-lucide="circle-help"></i></button>
+</nav>
+</header>
+<main>
+<section id="workspace">
+<div id="view"></div>
+
+<div class="row top">
+<div class="glass segmented"><button id="iso" class="active"><i data-lucide="box"></i>3D view</button><button id="top"><i data-lucide="grid-2x2"></i>Top view</button></div>
+<button id="result" class="glass" title="Test switches"></button>
+</div>
+<div class="tools glass">
+<button id="minus" title="Zoom out"><i data-lucide="minus"></i></button>
+<button id="plus" title="Zoom in"><i data-lucide="plus"></i></button>
+<span class="line"></span><button id="fit" title="Reset view"><i data-lucide="scan"></i></button>
+<button id="labels" title="Toggle labels"><i data-lucide="tags"></i></button>
+</div>
+<div class="dock">
+<h1>What do you want to build?</h1>
+<div id="notice" role="status" hidden></div>
+<form class="glass"><i data-lucide="sparkles"></i><input id="idea" maxlength="400" autocomplete="off" placeholder="What do you want to build?" aria-label="Describe a circuit">
+<button id="send" class="black" title="Generate circuit"><i data-lucide="arrow-up"></i></button></form>
+<div class="quick">
+<button data-prompt="4-switch combination lock with code 1011"><i data-lucide="lock"></i>Code lock</button>
+<button data-prompt="Majority vote"><i data-lucide="vote"></i>Majority vote</button>
+<button data-prompt="A AND NOT B"><i data-lucide="lightbulb"></i>Safety light</button>
+<button data-prompt="Lever calculator"><i data-lucide="calculator"></i>Calculator</button>
+</div>
+<button id="resume" hidden><i data-lucide="history"></i>Resume last build</button>
+<div class="hint"><i data-lucide="mouse-pointer-2"></i><span id="how">Click switches to test</span> <b>·</b> Drag to rotate <b>·</b> Scroll to zoom</div>
+</div>
+</section>
+<aside>
+<div class="row heading"><h2><i data-lucide="book-open"></i>Build guide</h2><button id="save" title="Download build instructions"><i data-lucide="download"></i></button></div>
+<div class="inner">
+<div id="parts"></div><button id="genericMap" class="black"><i data-lucide="box"></i>3D gate map</button>
+<div class="row progress"><strong id="counter"></strong><button id="reset" title="Restart guide"><i data-lucide="rotate-ccw"></i></button></div>
+<div id="bar"></div>
+<div id="steps"></div>
+<div class="row actions"><button id="prev" title="Previous step"><i data-lucide="arrow-left"></i></button><button id="next" class="black"></button></div>
+</div>
+</aside>
+</main>
+<dialog><div class="row"><h2 id="modalTitle"></h2><button id="close" title="Close"><i data-lucide="x"></i></button></div><div id="body"></div></dialog>
+<script type="module" src="./app.js"></script></body></html>
