@@ -237,7 +237,8 @@ function gateMap(start,expanded=false){
      horizontal:x===0,unused:!driver,cell:driver?plan.byName.get(driver).cell:null}
    })
    nodes=[...gates.map(g=>({...g,x:g.index%10*4-15,z:Math.floor(g.index/10)*4-zOffset})),...inputs,...(expanded?segments:[display])]
-   const ids=new Map(nodes.map((n,i)=>[n.name,i]))
+   // Ra–Rg name both the signal gates and the bulbs. Only gates and controls can send signals.
+   const ids=new Map(nodes.slice(0,gates.length+inputs.length).map((n,i)=>[n.name,i]))
    nodes=nodes.map((n,id)=>({...n,id,from:n.from.map(s=>ids.get(s))}))
   }else{
    const middle=Math.max(...plan.nodes.map(n=>n.row))/2
@@ -251,21 +252,25 @@ function gateMap(start,expanded=false){
  function choose(i){
   active=Math.max(0,Math.min(i,nodes.length-1))
   const g=nodes[active]
-  if(g.kind==='Display'){expanded=true;overhead=true;build();choose(nodes.findIndex(n=>n.name==='Ra'));return}
+  if(g.kind==='Display'){expanded=true;overhead=true;build();choose(nodes.findIndex(n=>n.kind==='Segment'&&n.name==='Ra'));return}
+  if(calc&&!expanded&&g.kind==='Gate'&&nodes.at(-1).from.includes(g.id)){
+   expanded=true;build();choose(g.id);return
+  }
   const dest=nodes.filter(n=>n.from.includes(active))
   const gates=nodes.filter(n=>n.kind==='Gate')
   const k=gates.indexOf(g)
   const feedback=dest.some(t=>g.from.includes(t.id))
   const pin=(n,dir)=>'<button class="pin '+dir+'" data-i="'+n.id+'">'+(n.cell?'<b>'+n.cell+'</b>':'')+n.name+'</button>'
   const displayPins=calc&&g.kind==='Gate'?ports.filter(p=>driverFor(p)&&[driverFor(p),driverFor(p)+' dark'].includes(g.name)):[]
-  const targets=displayPins.length?displayPins.map(p=>'<button class="pin dst" data-port="'+p+'">'+p+' · '+(p[0]==='L'?'left ':'right ')+positions[ports.indexOf(p)%7]+'</button>').join(''):dest.map(n=>pin(n,'dst')).join('')
+  const targets=displayPins.map(p=>'<button class="pin dst" data-port="'+p+'">'+p+' · '+(p[0]==='L'?'left ':'right ')+positions[ports.indexOf(p)%7]+'</button>').join('')+dest.filter(n=>n.kind!=='Segment').map(n=>pin(n,'dst')).join('')
   const segment=g.kind==='Segment'
+  const heading=segment?(g.unused?'No wire':g.from.map(id=>nodes[id].cell).join(' + '))+' → '+g.name:(g.cell?g.cell+' · ':'')+g.name
   const list=g.from.map(id=>pin(nodes[id],'src')).join('')
   const next=segment?nodes[active+1]:gates[k+1]
   const place=segment?g.unused?'Leave this bar off. No wire needed.':'Click '+g.cell+' first, then the '+g.group.toLowerCase()+' bar ('+g.name+').'+(includeDark?' Repeat with '+nodes[g.from[1]].cell+' painted black. Set Additive off.':' Use one bulb per bar.'):g.cell?'Row '+(calc?g.cell[0]:g.row+1)+', column '+(calc?g.cell.slice(1):g.col+1):'Left of the gate grid'
   side.innerHTML='<div class="row"><strong>'+(k>=0?'Gate '+(k+1)+' of '+gates.length:g.kind)+'</strong><button id="wireSave">Save ↓</button></div>'+
    (calc?'<div class="mapOpts"><label><input id="dark" type="checkbox" '+(includeDark?'checked':'')+'> Display Blocks (+9) · off for bulbs</label><label><input id="loop" type="checkbox" '+(plan.buffered?'checked':'')+'> Buffered loops (+10)</label></div>':'')+
-   '<div class="mapInfo">'+(expanded?'<div class="ports">'+ports.map((p,j)=>'<button data-port="'+p+'" style="grid-area:'+['1/2','2/3','4/3','5/2','4/1','2/1','3/2'][j%7].split('/').map((v,k)=>Number(v)+(k&&j>=7?4:0)).join('/')+'" title="'+(j<7?'Left':'Right')+' '+positions[j%7]+' · '+(plan.byName.get(driverFor(p))?.cell||'unused')+'" class="'+(values.get(p)?'lit ':'')+(p===g.name?'currentPort':'')+'">'+p+'</button>').join('')+'</div>':'')+'<small>'+g.group+'</small><h2>'+(g.cell&&!segment?g.cell+' · ':'')+g.name+'</h2><div>'+place+'</div>'+(setting(g)?'<p>'+setting(g)+'</p>':'')+
+   '<div class="mapInfo">'+(expanded?'<div class="ports">'+ports.map((p,j)=>'<button data-port="'+p+'" style="grid-area:'+['1/2','2/3','4/3','5/2','4/1','2/1','3/2'][j%7].split('/').map((v,k)=>Number(v)+(k&&j>=7?4:0)).join('/')+'" title="'+(j<7?'Left':'Right')+' '+positions[j%7]+' · '+(plan.byName.get(driverFor(p))?.cell||'unused')+'" class="'+(values.get(p)?'lit ':'')+((segment?p===g.name:displayPins.includes(p))?'currentPort':'')+'">'+p+'</button>').join('')+'</div>':'')+'<small>'+g.group+'</small><h2>'+heading+'</h2><div>'+place+'</div>'+(setting(g)?'<p>'+setting(g)+'</p>':'')+
    (g.op?'<div class="settings row"><b>Mode &nbsp; '+g.op+'</b><b>NOT &nbsp; '+(g.inv?'On':'Off')+'</b></div>':'')+
    (list?'<h4>Bind these to '+(segment?g.name:g.cell||g.name)+'</h4><div class="pins">'+list+'</div>':'')+
    (targets?'<h4>Bind '+(g.cell||g.name)+' to these</h4><div class="pins">'+targets+'</div>':'')+
@@ -284,13 +289,13 @@ function gateMap(start,expanded=false){
   click('wireSave',()=>by('save').click())
   if(calc){
    by('dark').onchange=e=>{
-    includeDark=e.target.checked;localStorage.setItem('boat-dark',String(includeDark));build();choose(Math.max(0,nodes.findIndex(n=>n.name===g.name)))
+    includeDark=e.target.checked;localStorage.setItem('boat-dark',String(includeDark));build();choose(Math.max(0,nodes.findIndex(n=>n.kind===g.kind&&n.name===g.name)))
    }
    by('loop').onchange=e=>{
     const buffered=e.target.checked
     localStorage.setItem('boat-buffer',String(buffered))
     plan=buildCalculator(buffered);steps=plan.groups
-    goto(index,finished);build();choose(Math.max(0,nodes.findIndex(n=>n.name===g.name)))
+    goto(index,finished);build();choose(Math.max(0,nodes.findIndex(n=>n.kind===g.kind&&n.name===g.name)))
    }
    if(k>=0){mapIndex=k;localStorage.setItem('boat-cell',g.name)}
   }
@@ -306,7 +311,7 @@ function gateMap(start,expanded=false){
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();by(e.key==='ArrowRight'?'mapNext':'mapPrev').click()}
  }
  build()
- choose(expanded?nodes.findIndex(n=>n.name==='Ra'):calc?(start??mapIndex):(start??nodes.find(n=>n.kind==='Gate')?.id??0))
+ choose(expanded?nodes.findIndex(n=>n.kind==='Segment'&&n.name==='Ra'):calc?(start??mapIndex):(start??nodes.find(n=>n.kind==='Gate')?.id??0))
 }
 const recents=()=>JSON.parse(localStorage.getItem('boat-history')||'[]')
 let pending

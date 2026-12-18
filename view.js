@@ -232,6 +232,7 @@ export function viewport(host,onSelect){
   for(const {b,n,p} of labels){
    const src=target.from.includes(n.id),dst=n.from.includes(id)
    const role=n===target?'selected':src&&dst?'both':src?'src':dst?'dst':''
+   if(n.kind==='Segment')b.textContent=role?(n.cell?n.cell+' → '+n.name:n.name+' · unused'):n.name
    b.className='label '+role+(n.kind==='Gate'?' gate':'')
    b.style.opacity=role?'1':'0.25'
    p.traverse(o=>{
