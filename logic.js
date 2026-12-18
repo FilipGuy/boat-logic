@@ -10,8 +10,17 @@ export function evaluate(plan, switches,delays={}){
  }
  return states
 }
+export function lockRule(prompt){
+ const match=prompt.trim().match(/^(?:(?:please )?(?:make|build|create|design)(?: me)? )?(?:an? )?(?:simple )?(?:(\d+|nine)[ -]+(?:options?|switch(?:es)?|levers?|bits?) )?(?:combination |code )?lock(?: (?:with (?:the )?code |code )?([01]+))?[.!?]?$/i)
+ if(!match||(!match[1]&&!match[2]))return
+ const count=match[1]?.toLowerCase()==='nine'?9:Number(match[1]||match[2].length)
+ if(count<2||count>16)throw Error('Use 2 to 16 switches for a combination lock.')
+ if(match[2]&&match[2].length!==count)throw Error('Enter exactly '+count+' zeros and ones.')
+ return 'lock '+(match[2]||'1011001010010110'.slice(0,count))
+}
 export function generate(request){
  if(typeof request==='object')return custom(request)
+ request=lockRule(request)||request
  const hardware=hardwareRule(request)
  if(hardware)return custom(hardware)
  let q=request.toLowerCase().trim().replace(/\b(one|two|three|four|five|six|seven|eight)\b(?=[ -]*(?:bit|switch|input|lever|button))/g,m=>'one two three four five six seven eight'.split(' ').indexOf(m)+1)
@@ -80,9 +89,11 @@ export function generate(request){
   sums.concat(carry).forEach((id,i)=>lamp((i===width?'Carry':'Sum')+' · '+2**i,id))
  }else if(/lock|passcode|combination|code\s*\d/.test(q)&&!q.includes('decoder')){
   const code=q.match(/\b\d{2,}\b/)?.[0]||'1'.repeat(/switch|input|lever/.test(q)?count:4)
-  if(/[^01]/.test(code)||code.length>8)throw Error('Use a code of up to eight zeros and ones.')
-  title='Combination lock';info='Set switches in order to '+code+'. 1 means on, 0 means off. The bulb means unlocked.'
-  lamp('Unlocked',and(...inputs(code.length).map((id,i)=>code[i]==='0'?not(id):id)))
+  if(/[^01]/.test(code)||code.length>16)throw Error('Use a code of up to 16 zeros and ones.')
+  title='Combination lock';info='Set switches from top to bottom to '+code+'. 1 means on, 0 means off. The bulb means unlocked.'
+  const ids=inputs(code.length),off=ids.filter(i=>code[i]==='0'),required=ids.filter(i=>code[i]==='1')
+  if(off.length)required.push(off.length===1?not(off[0]):gate('NOR',off))
+  lamp('Unlocked',required.length===1?required[0]:and(...required))
  }else if(/(?:at least|exactly|at most) (?:one|two|three|four|five|six|seven|eight|\d+) (?:out of |of |from )/.test(q)){
   const [,rule,word,total]=q.match(/(at least|exactly|at most) (\w+) (?:out of |of |from )(?:the )?(\w+)/)||[]
   const number=w=>Number(w)||'zero one two three four five six seven eight'.split(' ').indexOf(w)
@@ -211,6 +222,7 @@ export function stepsFor({nodes,info}){
    for(const n of group)steps.push({title:'Set up '+n.name,ids:[n.id],body:'Place a Gate in column '+(n.col+1)+', row '+(n.row+1)+'. Select it with the Property Tool. Match these settings.',settings:n})
   }else if(group.length)steps.push({title:'Place '+(group.length===1?'a ':group.length+' ')+(kind==='Switch'?'switch':'light bulb')+(group.length===1?'':kind==='Switch'?'es':'s'),ids:group.map(n=>n.id),body:'Use the Building Tool. In the '+(kind==='Switch'?'left':'right')+' column, place '+group.map(n=>n.name).join(', ')+(group.length>1?' from top to bottom':'')+'. '+(kind==='Switch'?'Use Top view to copy the layout.':'Keep each bulb separate.')})
  }
+ if(info.startsWith('Set switches from top to bottom to '))steps[0].body+=' '+info
  for(const kind of hardware?['parts']:['Gate','Light Bulb']){
   const targets=nodes.filter(n=>hardware?n.from.length:n.kind===kind)
   for(let i=0;i<targets.length;i+=2){

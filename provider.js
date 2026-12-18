@@ -1,5 +1,5 @@
 const instructions = `Design Build a Boat for Treasure switch circuits. Reply with ONLY one JSON object. No markdown.
-For supported standard requests use {"preset":"2-bit calculator"} replacing the text with one of: 1-bit calculator to 8-bit calculator (unsigned binary addition), Full adder, Half subtractor, Majority vote, 2-to-4 decoder, Multiplexer, 1-bit comparator to 4-bit comparator, lock 1011 (substitute actual 2-8 bit binary password).
+For supported standard requests use {"preset":"2-bit calculator"} replacing the text with one of: 1-bit calculator to 8-bit calculator (unsigned binary addition), Full adder, Half subtractor, Majority vote, 2-to-4 decoder, Multiplexer, 1-bit comparator to 4-bit comparator, lock 1011 (substitute actual 2-16 bit binary password, a combination of simultaneous switch states, not a sequence).
 Otherwise design a combinational circuit with one or more output bulbs, e.g. {"title":"Safety lamp","info":"Enable power and release the brake to light Run.","switches":["Power","Brake"],"gates":[["NOT",1],["AND",0,2]],"bulbs":[["Run",3]]}.
 Use 1-16 switches, up to 60 gates, 1-16 bulbs. Each signal index is zero based, switches first then each gate in order. A gate takes earlier signal indices only. Operations AND, OR, XOR (odd parity), NAND, NOR, XNOR take two or more distinct signals. NOT takes one. Each bulb takes exactly one index. Keep names unique and short, alphanumeric and spaces only, 16 characters max. Explain how to use it in one plain sentence. For physical builds use actual parts. switches entries may be [name,"Sensor Block"], [name,"Lever"], [name,"Button"], [name,"Car Seat",key], [name,"Pilot Seat",key] or [name,"Remote Controller",key]. Driver seat means Car Seat. key is a unique uppercase letter, digit or Space. A delay is a gates entry ["DELAY",priorIndex,seconds] with 0.1 to 60 seconds. bulbs entries may be [name,index,kind] where kind is Display Block, Wheel, Magnet, Piston, Door, Boat Motor, Thruster or Light Bulb. One separate output block per entry. Use Display Block for color input. Never reference an output index. If the idea needs clocks, feedback, memory, or is unrelated return {"unsupported":true}.`
 export async function design(provider,key,prompt,send=fetch){
@@ -20,7 +20,7 @@ export async function design(provider,key,prompt,send=fetch){
   data=JSON.parse(raw)
  }catch{throw Error('The AI returned an unreadable plan. Try rephrasing.')}
  if(data?.unsupported)throw Error('Try inputs, gates, delay blocks and outputs without feedback or clocks.')
- if(typeof data?.preset==='string'&&/^(?:[1-8]-bit calculator|full adder|half subtractor|majority vote|2-to-4 decoder|multiplexer|[1-4]-bit comparator|lock [01]{2,8})$/i.test(data.preset))return data.preset
+ if(typeof data?.preset==='string'&&/^(?:[1-8]-bit calculator|full adder|half subtractor|majority vote|2-to-4 decoder|multiplexer|[1-4]-bit comparator|lock [01]{2,16})$/i.test(data.preset))return data.preset
  if(!data||typeof data!=='object')throw Error('No circuit returned. Try rephrasing.')
  return data
 }

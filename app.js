@@ -1,7 +1,7 @@
 import {design} from './provider.js'
 const published=document.documentElement.hasAttribute('data-static')
 let session
-import {setting,generate,stepsFor,evaluate,examples,mechanics} from './logic.js'
+import {lockRule,setting,generate,stepsFor,evaluate,examples,mechanics} from './logic.js'
 import {viewport} from './view.js'
 import {calculatorTitle,isCalculator,buildCalculator,simulate,readDisplay,ports,positions,keys,wiringText} from './calculator.js'
 import {driverFor,typeOf} from './calculator.js'
@@ -327,7 +327,9 @@ async function ask(prompt,local=false){
  notice.hidden=false;notice.textContent='Planning your circuit…';by('send').disabled=true
  try{
   let data
-  if(published){
+  const lock=lockRule(prompt)
+  if(lock)data={...generate(lock),rule:lock}
+  else if(published){
    const rule=session&&!local?await design(session.name,session.key,prompt):prompt
    if(request.signal.aborted)return
    data={...generate(rule),rule}
