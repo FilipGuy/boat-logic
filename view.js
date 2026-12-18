@@ -136,7 +136,7 @@ export function viewport(host,onSelect){
    }
    box(p,1.99,.55,1.99,0,1.105,0,on?0x24ee39:0x385c7b,.035)
    flat(p,1.66,1.385,symbol(n))
-  }else if(n.kind==='Segment'||n.kind==='Display Block'){
+  }else if(n.kind==='Segment'&&!n.bulb||n.kind==='Display Block'){
    const bar=n.kind==='Segment',wide=!bar||n.horizontal,tall=!bar||!n.horizontal
    box(p,wide?2:.76,.48,tall?2:.76,0,.26,0,dark,.09)
    box(p,wide?1.84:.6,.12,tall?1.84:.6,0,.55,0,on?0x36eb94:n.unused?0x475465:0x8db6ce,.06)
@@ -206,7 +206,7 @@ export function viewport(host,onSelect){
   }
   if(n.key)b.textContent='['+n.key+'] '+n.name
   if(n.seconds)b.textContent=n.seconds+'s delay'
-  if(n.kind==='Segment')b.textContent=n.name+' · '+(n.cell||'unused')
+  if(n.kind==='Segment')b.textContent=n.name
   b.className='label'+(focus?' chosen':'');b.onclick=()=>onSelect(n.id)
   b.title=n.kind==='Switch'?'Toggle switch '+n.name:['Lever','Button'].includes(n.kind)?'Press '+n.name:'Inspect '+n.name
   if(plan.board){b.dataset.part=n.id;b.title=(n.cell||'')+' '+n.name;b.setAttribute('aria-label',b.textContent+' '+n.name)}
@@ -232,7 +232,7 @@ export function viewport(host,onSelect){
   for(const {b,n,p} of labels){
    const src=target.from.includes(n.id),dst=n.from.includes(id)
    const role=n===target?'selected':src&&dst?'both':src?'src':dst?'dst':''
-   b.className='label '+role
+   b.className='label '+role+(n.kind==='Gate'?' gate':'')
    b.style.opacity=role?'1':'0.25'
    p.traverse(o=>{
     if(!o.isMesh)return
@@ -323,6 +323,7 @@ export function viewport(host,onSelect){
   if(!plan)return
   renderer.render(scene,camera)
   const w=host.clientWidth,h=host.clientHeight,used=[]
+  if(plan.board)host.classList.toggle('compact',h*camera.zoom/size<14)
   const projections=labels.map(({p})=>p.position.clone().project(camera)).map(v=>[w*(1+v.x)/2,h*(1-v.y)/2])
   for(const {b,n} of labels){
    const unit=h*camera.zoom/size
@@ -334,7 +335,11 @@ export function viewport(host,onSelect){
    let x=cx,y=cy+(above?-lift*unit-33:1.24*slope*unit+7)
    if(plan.board){
     b.hidden=!show
-    b.style.transform='translate3d('+Math.round(cx)+'px,'+Math.round(cy+unit*(n.kind==='Display'?1.9:.87)*slope)+'px,0) translateX(-50%)'
+    if(n.kind==='Gate'){
+     const fit=Math.min(1,unit*3.65/(n.inv?70:43))
+     b.style.setProperty('--fit',String(fit))
+    }
+    b.style.transform='translate3d('+Math.round(cx)+'px,'+Math.round(cy+unit*(n.kind==='Display'?1.9:.87)*slope)+'px,0) translateX(-50%) scaleX(var(--fit,1))'
     continue
    }
    if(plan.mode==='lever'){
@@ -374,11 +379,11 @@ export function viewport(host,onSelect){
  return {update,home,trace,dispose(){cancelAnimationFrame(frame);hitBox.dispose();hitMat.dispose();observer.disconnect();controls.dispose();release(group);release(overlay);shade.dispose();floor.geometry.dispose();floor.material.dispose();light.shadow.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove()},zoom(f){camera.zoom=T.MathUtils.clamp(camera.zoom*f,.42,16);camera.updateProjectionMatrix();render()},labels(){show=!show;render();return show},
  frame(ids){
   const pts=ids.map(i=>plan.nodes[i]),port=pts[0]
-  const x1=Math.min(...pts.map(n=>n.x),port.x-5),x2=Math.max(...pts.map(n=>n.x),port.x+5)
+  const x1=Math.min(...pts.map(n=>n.x),23),x2=41
   const target=new V((x1+x2)/2,.52,0)
   camera.position.copy(target).add(new V(-.01,50,9))
   controls.target.copy(target)
-  camera.zoom=size/Math.max(19,...pts.map(n=>Math.abs(n.z)*2+6),(x2-x1+6)*host.clientHeight/host.clientWidth)
+  camera.zoom=size/Math.max(18,...pts.map(n=>Math.abs(n.z)*2+6),(x2-x1+3)*host.clientHeight/host.clientWidth)
   controls.update()
  },
  focus(id){const n=plan.nodes[id],target=new V(n.x,.5,n.z);camera.position.add(target.clone().sub(controls.target));controls.target.copy(target);camera.zoom=Math.max(1,size/8);controls.update();resize()}}

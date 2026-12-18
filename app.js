@@ -46,7 +46,7 @@ function inspect(id){
   bits[id]=n.kind==='Button'||!bits[id];refresh()
   if(n.kind==='Button'){
    const source=plan
-   setTimeout(()=>{if(source===plan){bits[id]=false;refresh()}},350)
+   setTimeout(()=>{if(source===plan){bits[id]=false;refresh();if(dialog.open&&by('body').querySelector('[data-switch]'))test()}},350)
   }
   return
  }
@@ -81,6 +81,7 @@ function showBuild(){
 }
 function renderCalculator(){
  values=simulate(plan,bits)
+ by('result').classList.remove('inactive')
  by('result').textContent=leverResult()
  const signals=keys.map(()=>false)
  signals.push(ports.map(p=>values.get(p)))
@@ -158,6 +159,7 @@ function refresh(){
   timers.add(timer)
  }
  by('result').textContent=result()
+ by('result').classList.toggle('inactive',!bulbs().some(n=>state[n.id]))
  const s=steps[index]
  view.update(plan,state,finished?[]:s.ids,finished?[]:s.links)
  localStorage.setItem('boat-session',JSON.stringify({question,index,bits,finished,rule:plan.rule||question}))
@@ -213,7 +215,7 @@ function load(data,prompt,saved){
  $('aside').classList.remove('open')
 }
 // The gate map and export use the same physical cell IDs and source lists.
-let mapIndex=0,includeDark=localStorage.getItem('boat-dark')!=='false'
+let mapIndex=0,includeDark=localStorage.getItem('boat-dark')==='true'
 function gateMap(start,expanded=false){
  const calc=plan.mode==='lever'
  dialog.classList.add('mapMode')
@@ -231,7 +233,7 @@ function gateMap(start,expanded=false){
     const driver=driverFor(name),bar=i%7
     const [x,z]=[[0,-6],[3,-3],[3,3],[0,6],[-3,3],[-3,-3],[0,0]][bar]
     const from=driver?[driver,...(includeDark?[driver+' dark']:[])]:[]
-    return {name,kind:'Segment',group:(i<7?'Left':'Right')+' digit · '+positions[bar],x:27+x+10*Math.floor(i/7),z,from,
+    return {name,kind:'Segment',bulb:!includeDark,group:(i<7?'Left':'Right')+' digit · '+positions[bar],x:27+x+10*Math.floor(i/7),z,from,
      horizontal:x===0,unused:!driver,cell:driver?plan.byName.get(driver).cell:null}
    })
    nodes=[...gates.map(g=>({...g,x:g.index%10*4-15,z:Math.floor(g.index/10)*4-zOffset})),...inputs,...(expanded?segments:[display])]
@@ -260,10 +262,10 @@ function gateMap(start,expanded=false){
   const segment=g.kind==='Segment'
   const list=g.from.map(id=>pin(nodes[id],'src')).join('')
   const next=segment?nodes[active+1]:gates[k+1]
-  const place=segment?g.unused?'Leave this bar off. No wire needed.':'Click '+g.cell+' first, then the '+g.group.toLowerCase()+' bar ('+g.name+').'+(includeDark?' Repeat with the black driver. Set Additive off.':' Use one bulb per bar.'):g.cell?'Row '+(calc?g.cell[0]:g.row+1)+', column '+(calc?g.cell.slice(1):g.col+1):'Left of the gate grid'
+  const place=segment?g.unused?'Leave this bar off. No wire needed.':'Click '+g.cell+' first, then the '+g.group.toLowerCase()+' bar ('+g.name+').'+(includeDark?' Repeat with '+nodes[g.from[1]].cell+' painted black. Set Additive off.':' Use one bulb per bar.'):g.cell?'Row '+(calc?g.cell[0]:g.row+1)+', column '+(calc?g.cell.slice(1):g.col+1):'Left of the gate grid'
   side.innerHTML='<div class="row"><strong>'+(k>=0?'Gate '+(k+1)+' of '+gates.length:g.kind)+'</strong><button id="wireSave">Save ↓</button></div>'+
-   (calc?'<div class="mapOpts"><label><input id="dark" type="checkbox" '+(includeDark?'checked':'')+'> Roblox Display Blocks (+9)</label><label><input id="loop" type="checkbox" '+(plan.buffered?'checked':'')+'> Buffered loops (+10)</label></div>':'')+
-   '<div class="mapInfo">'+(expanded?'<div class="ports">'+ports.map(p=>'<button data-port="'+p+'" class="'+(values.get(p)?'lit ':'')+(p===g.name?'currentPort':'')+'">'+p+'</button>').join('')+'</div>':'')+'<small>'+g.group+'</small><h2>'+(g.cell&&!segment?g.cell+' · ':'')+g.name+'</h2><div>'+place+'</div>'+(setting(g)?'<p>'+setting(g)+'</p>':'')+
+   (calc?'<div class="mapOpts"><label><input id="dark" type="checkbox" '+(includeDark?'checked':'')+'> Display Blocks (+9) · off for bulbs</label><label><input id="loop" type="checkbox" '+(plan.buffered?'checked':'')+'> Buffered loops (+10)</label></div>':'')+
+   '<div class="mapInfo">'+(expanded?'<div class="ports">'+ports.map((p,j)=>'<button data-port="'+p+'" style="grid-area:'+['1/2','2/3','4/3','5/2','4/1','2/1','3/2'][j%7].split('/').map((v,k)=>Number(v)+(k&&j>=7?4:0)).join('/')+'" title="'+(j<7?'Left':'Right')+' '+positions[j%7]+' · '+(plan.byName.get(driverFor(p))?.cell||'unused')+'" class="'+(values.get(p)?'lit ':'')+(p===g.name?'currentPort':'')+'">'+p+'</button>').join('')+'</div>':'')+'<small>'+g.group+'</small><h2>'+(g.cell&&!segment?g.cell+' · ':'')+g.name+'</h2><div>'+place+'</div>'+(setting(g)?'<p>'+setting(g)+'</p>':'')+
    (g.op?'<div class="settings row"><b>Mode &nbsp; '+g.op+'</b><b>NOT &nbsp; '+(g.inv?'On':'Off')+'</b></div>':'')+
    (list?'<h4>Bind these to '+(segment?g.name:g.cell||g.name)+'</h4><div class="pins">'+list+'</div>':'')+
    (targets?'<h4>Bind '+(g.cell||g.name)+' to these</h4><div class="pins">'+targets+'</div>':'')+
@@ -314,6 +316,7 @@ async function ask(prompt,local=false){
  if(preset||isCalculator(prompt)){
   by('notice').hidden=true
   by('idea').value=''
+  by('idea').blur()
   if(preset)load({...generate(preset),rule:preset},prompt)
   else loadLever(prompt)
   localStorage.setItem('boat-history',JSON.stringify([prompt,...recents().filter(x=>x!==prompt)].slice(0,20)))
@@ -334,7 +337,7 @@ async function ask(prompt,local=false){
   if(!res.ok)throw Error(data.error||'Try a shorter prompt.')
   }
   load(data,prompt)
-  by('idea').value='';notice.hidden=true
+  by('idea').value='';by('idea').blur();notice.hidden=true
   localStorage.setItem('boat-history',JSON.stringify([prompt,...recents().filter(x=>x!==prompt)].slice(0,20)))
   }catch(e){if(!request.signal.aborted)notice.textContent=e.message}
  finally{if(pending===request){pending=null;by('send').disabled=false}}
