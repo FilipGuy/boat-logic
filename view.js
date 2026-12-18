@@ -335,9 +335,10 @@ export function viewport(host,onSelect){
    const [cx,cy]=projections[n.id]
    let x=cx,y=cy+(above?-lift*unit-33:1.24*slope*unit+7)
    if(plan.board){
-    b.hidden=!show
+    b.hidden=!show||(plan.wide&&(cx<0||cx>w||cy<0||cy>h||unit<9&&b.style.opacity==='0.25'))
+    if(b.hidden)continue
     if(n.kind==='Gate'){
-     const fit=Math.min(1,unit*3.65/(n.inv?70:43))
+     const fit=plan.wide&&unit<9?1:Math.min(1,unit*3.65/(n.inv?70:43))
      b.style.setProperty('--fit',String(fit))
     }
     b.style.transform='translate3d('+Math.round(cx)+'px,'+Math.round(cy+unit*(n.kind==='Display'?1.9:.87)*slope)+'px,0) translateX(-50%) scaleX(var(--fit,1))'
@@ -387,5 +388,5 @@ export function viewport(host,onSelect){
   camera.zoom=size/Math.max(18,...pts.map(n=>Math.abs(n.z)*2+6),(x2-x1+3)*host.clientHeight/host.clientWidth)
   controls.update()
  },
- focus(id){const n=plan.nodes[id],target=new V(n.x,.5,n.z);camera.position.add(target.clone().sub(controls.target));controls.target.copy(target);camera.zoom=Math.max(1,size/8);controls.update();resize()}}
+ focus(id){const n=plan.nodes[id],target=new V(n.x,.5,n.z);camera.position.add(target.clone().sub(controls.target));controls.target.copy(target);camera.zoom=Math.min(16,Math.max(1,size/(plan.wide?22:8)));controls.update();resize()}}
 }

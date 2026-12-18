@@ -173,4 +173,19 @@ dialog.mapMode::backdrop{backdrop-filter:none;background:#17283f52}
 #body .examplesGroup button[hidden]{display:none}
 #scene .label.selected,#scene .label.src,#scene .label.dst{z-index:2}
 #keyError{color:#235692}
+#binderFile{width:100%;margin-top:7px;min-height:32px;font-size:13px;border:1px solid var(--rule)}
+#widePad,.wide #view,.wide .tools,.wide .segmented,.wide .hint{display:none}
+.wide .top{justify-content:center}
+.wide #widePad{display:grid;grid-template-rows:auto 1fr auto;gap:12px;position:absolute;inset:64px 0 124px;margin:auto;width:min(410px,88%);max-height:510px;padding:18px;border:1px solid #d5dae0;border-radius:32px;background:linear-gradient(145deg,#fff,#edf1f6);box-shadow:0 20px 46px #2635441a,inset 0 2px white}
+.wideFace{display:grid;text-align:right;background:#15232c;border-radius:18px;padding:12px 20px;color:#cad9e4;font-variant-numeric:tabular-nums}
+#answer{font:600 clamp(28px,5vh,48px) monospace;color:#71ffb4;letter-spacing:3px}
+.wideKeys{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);gap:9px}
+.wideKeys button{background:white;border:1px solid #cdd5df;border-radius:17px;font-size:20px;box-shadow:0 3px 1px #bfc9d3}
+.wideKeys .operator{background:#e2ecfe;color:#194679}
+.wideKeys button.black{background:#161b22;color:white}
+.wideKeys [data-key=Reset]{background:#ffe5df;color:#992f21;font-size:15px}
+.wideKeys button:active{transform:translateY(3px);box-shadow:none}
+#wideStatus,.wideCount{text-align:center;color:#46546a;font-size:12px}
+.wideCount{grid-column:span 2;font-weight:600}
+#body #inspector input.key{margin:0;padding:8px 12px}
 

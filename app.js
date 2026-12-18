@@ -1,3 +1,5 @@
+import {wideTitle,pad,buildWide,machine} from './wide.js'
+import {binderFile,leverFile} from './binder-file.js'
 import {design} from './provider.js'
 const published=document.documentElement.hasAttribute('data-static')
 let session
@@ -72,6 +74,7 @@ function leverPress(id){
 }
 function showPorts(){gateMap(null,true)}
 function showBuild(){
+ document.body.classList.toggle('wide',!!plan.wide)
  document.body.classList.remove('empty')
  by('view').classList.toggle('keypad',plan.mode==='lever')
  by('how').textContent=plan.mode==='lever'?'Click the display for wiring':'Click inputs or hold marked keys'
@@ -132,7 +135,7 @@ function clearTimers(){
  timers.clear();delays={};lastInput={}
 }
 function keyEvent(e){
- if(!plan||plan.mode==='lever'||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
+ if(!plan||plan.wide||plan.mode==='lever'||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
  const n=plan.nodes.find(n=>n.key===(e.code==='Space'?'Space':e.key.toUpperCase()))
  if(!n||e.type==='keydown'&&(dialog.open||e.target.tagName==='INPUT'))return
  e.preventDefault();bits[n.id]=e.type==='keydown';refresh()
@@ -140,10 +143,11 @@ function keyEvent(e){
 document.addEventListener('keydown',keyEvent)
 document.addEventListener('keyup',keyEvent)
 window.addEventListener('blur',()=>{
- if(!plan||plan.mode==='lever')return
+ if(!plan||plan.wide||plan.mode==='lever')return
  for(const n of plan.nodes)if(n.key&&bits[n.id]){bits[n.id]=false;refresh()}
 })
 function refresh(){
+ if(plan.wide)return renderWide()
  if(plan.mode==='lever')return renderCalculator()
  const waiting=plan.nodes.filter(n=>n.seconds)
  for(const n of waiting)delays[n.id]??=false
@@ -165,6 +169,7 @@ function refresh(){
  localStorage.setItem('boat-session',JSON.stringify({question,index,bits,finished,rule:plan.rule||question}))
 }
 function test(){
+ if(plan.wide)return gateMap(plan.nodes.find(n=>n.name==='D1a').id)
  if(plan.mode==='lever')return showPorts()
  modal('Test switches','<p>'+plan.info+'</p>'+switches().map(n=>'<button data-switch="'+n.id+'">'+n.name+'<strong>'+ (bits[n.id]?'On':'Off')+'</strong></button>').join('')+'<div class="settings">'+bulbs().map(n=>'<div class="row">'+n.name+'<strong>'+(state[n.id]?'On':'Off')+'</strong></div>').join('')+'</div><strong>'+result()+'</strong>')
  document.querySelectorAll('[data-switch]').forEach(b=>b.onclick=()=>{inspect(+b.dataset.switch);test()})
@@ -189,7 +194,7 @@ function goto(i,done=false){
  if(current)box.scrollTop=current.offsetTop-box.firstElementChild.offsetTop-12
  refresh()
  if(plan.mode==='lever')view.home(top)
- if(plan.mode!=='lever'&&plan.nodes.length>10){
+ if(!plan.wide&&plan.mode!=='lever'&&plan.nodes.length>10){
   if(steps[i].ids.length===1)view.focus(steps[i].ids[0])
   else view.home(top)
  }
@@ -214,13 +219,90 @@ function load(data,prompt,saved){
  orient(false);goto(Math.min(saved?.index||0,steps.length-1),saved?.finished)
  $('aside').classList.remove('open')
 }
+let computer
+function widePress(k){
+ const last=bits.at(-1),end=last==='=',op=bits.findIndex(x=>'−+×÷'.includes(x))
+ const count=bits.length-1-op
+ if(k==='Reset')bits=[]
+ else if(end||(!isNaN(k)?count===3:k==='='?op<1||!count:op!==-1||!count)){
+  by('notice').hidden=false
+  by('notice').textContent=end?'Press Reset first.':count===3?'Three digits maximum. Choose an operator or =.':'Enter a number, one operator, another number and =.'
+  return
+ }else bits.push(k)
+ by('notice').hidden=true
+ refresh()
+}
+function renderWide(){
+ const finishedInput=bits.at(-1)==='='
+ const input=bits.join('')
+ if(computer.input!==input){
+  const answer=computer.run(bits)
+  computer.input=input
+  state=Array.from(computer.v,Boolean)
+  by('equation').textContent=input||'Enter a number'
+  by('answer').textContent=finishedInput?answer:input.split(/[−+×÷]/).at(-1)||'0'
+  by('result').textContent=finishedInput?input+' '+answer:'Button calculator'
+  by('wideStatus').textContent=finishedInput?(answer==='DIV 0'?'Cannot divide by zero. Press Reset.':'Result from the gate simulation · Reset to start again'):'0–999 per number · Division drops the remainder'
+ }
+ localStorage.setItem('boat-session',JSON.stringify({question,index,bits,finished,rule:wideTitle}))
+}
+function loadWide(saved){
+ clearTimers()
+ plan=buildWide();computer=machine(plan);bits=saved?.bits||[];question=wideTitle
+ const delays=plan.nodes.filter(n=>n.seconds),total=plan.nodes.filter(n=>n.op).length
+ const wires=plan.nodes.reduce((s,n)=>s+n.from.length,0)
+ plan.info='One operation per reset. Press Reset, then 123 × 4 =. Wait until Busy turns off. Read the top row of three digits first, then the lower row. Ignore blank leading digits.'
+ steps=[
+  {title:'Test before placing everything',body:'Experimental. The simulation assumes both edges pass through Delay Blocks and XOR uses odd parity. Test a button into a 0.1 s delay and a bulb. Check that the bulb goes on and off. Test a two-way NOR memory pair too.'},
+  {title:'Place the board',body:'Use Top view. Start at A1 and place '+plan.cols+' parts per row. Keep equal spacing in both directions. The three delays occupy grid cells too. Save wiring for every position and setting.'},
+  {title:'Set the delays',body:delays.map(n=>n.cell+' = '+n.seconds+' seconds').join(' · ')+'. Leave the clock return disconnected until the rest is built. Check that the input pulse lasts longer than 0.1 seconds.'},
+  {title:'Add 16 buttons',body:'Match the keypad on the left of the map. Space centers one grid step apart. Pulse one at a time and wait for release.'},
+  {title:'Place the 45 bulbs',body:'D1–D3 go across the top. D4–D6 go below. Within each digit a is top, then b–f go clockwise. The middle is g. Add Sign, Error and Busy below.'},
+  {title:'Bind source first',body:'Use the map for individual links or export to Boat Binder. Keep the whole grid visible and follow the calibration prompts. Never repeat an existing link.'},
+  {title:'Try it in game',body:plan.info+' Test 1 + 2 = 3, 5 − 9 = −4, 99 ÷ 8 = 12 and 999 × 999 = 998001. The clock may take over a minute.'}
+ ]
+ by('name').textContent=wideTitle
+ showBuild()
+ history.replaceState(null,'','#three-digit')
+ by('parts').className='calc'
+ by('parts').innerHTML='<div class="wideCount">'+total+' gates · 3 delays · '+wires+' links</div><button id="wiring">Save wiring ↓</button><button id="findLamp">Find a bulb</button>'
+ click('wiring',()=>by('save').click())
+ click('findLamp',()=>gateMap(plan.nodes.find(n=>n.name==='D1a').id))
+ by('how').textContent='Press buttons or type · Enter = · Esc resets'
+ by('widePad').innerHTML='<div class="wideFace"><span id="equation"></span><output id="answer"></output></div><div class="wideKeys">'+pad.map(k=>'<button data-key="'+k+'" class="'+(k==='='?'black':isNaN(k)?'operator':'')+'">'+k+'</button>').join('')+'</div><small id="wideStatus"></small>'
+ by('widePad').querySelectorAll('button').forEach(b=>b.onclick=()=>widePress(b.dataset.key))
+ goto(saved?.index||0,saved?.finished)
+}
+document.addEventListener('keydown',e=>{
+ if(!plan?.wide||dialog.open||e.repeat||e.target.tagName==='INPUT'||e.ctrlKey||e.altKey||e.metaKey)return
+ const k=({Enter:'=',Escape:'Reset','*':'×','/':'÷','-':'−'})[e.key]||e.key
+ if(pad.includes(k)){e.preventDefault();widePress(k)}
+})
+function boardNodes(){
+ if(plan.wide)return plan.nodes
+ const middle=Math.max(...plan.nodes.map(n=>n.row))/2
+ return plan.nodes.map(n=>({...n,z:(n.row-middle)*4,x:n.x*4/3.9,cell:(n.row<26?String.fromCharCode(65+n.row):'R'+(n.row+1)+'-')+(n.col+1),group:n.kind}))
+}
+function download(text,ext){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([text],{type:ext==='json'?'application/json':'text/plain'}))
+ a.download='Boat Logic - '+plan.title+'.'+ext
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+click('binderFile',()=>{
+ let data
+ if(plan.mode==='lever')data=leverFile(plan,includeDark)
+ else data=binderFile(plan.title,boardNodes())
+ download(JSON.stringify(data),'json')
+})
+
 // The gate map and export use the same physical cell IDs and source lists.
 let mapIndex=0,includeDark=localStorage.getItem('boat-dark')==='true'
 function gateMap(start,expanded=false){
  const calc=plan.mode==='lever'
  dialog.classList.add('mapMode')
  modal('3D gate map','<section id="mapLayout"><div id="board"><div id="scene"></div><div class="mapBar glass"><button id="tilt">3D</button><button id="flat">Top</button><button id="closer" title="Zoom to selection">Focus</button><button id="mapTags">Labels</button></div><div class="mapHint">Drag to rotate · Scroll to zoom · Right-drag to pan</div></div><section id="inspector"></section></section>')
- let nodes,board,active,overhead=expanded
+ let nodes,board,active,overhead=expanded||plan.wide
  const side=by('inspector')
  const studio=viewport(by('scene'),id=>choose(id))
  function build(){
@@ -240,11 +322,8 @@ function gateMap(start,expanded=false){
    // Ra–Rg name both the signal gates and the bulbs. Only gates and controls can send signals.
    const ids=new Map(nodes.slice(0,gates.length+inputs.length).map((n,i)=>[n.name,i]))
    nodes=nodes.map((n,id)=>({...n,id,from:n.from.map(s=>ids.get(s))}))
-  }else{
-   const middle=Math.max(...plan.nodes.map(n=>n.row))/2
-   nodes=plan.nodes.map(n=>({...n,z:(n.row-middle)*4,x:n.x*4/3.9,cell:(n.row<26?String.fromCharCode(65+n.row):'R'+(n.row+1)+'-')+(n.col+1),group:n.kind}))
-  }
-  board={board:true,nodes}
+  }else nodes=boardNodes()
+  board={board:true,nodes,wide:plan.wide}
   const states=calc?nodes.map(n=>n.kind==='Display'?ports.map(p=>values.get(p)):values.get(n.name)):state
   studio.update(board,states)
   if(overhead)studio.home(true)
@@ -257,18 +336,20 @@ function gateMap(start,expanded=false){
    expanded=true;build();choose(g.id);return
   }
   const dest=nodes.filter(n=>n.from.includes(active))
-  const gates=nodes.filter(n=>n.kind==='Gate')
+  const gates=nodes.filter(n=>n.kind==='Gate'||n.kind==='Delay Block')
   const k=gates.indexOf(g)
   const feedback=dest.some(t=>g.from.includes(t.id))
   const pin=(n,dir)=>'<button class="pin '+dir+'" data-i="'+n.id+'">'+(n.cell?'<b>'+n.cell+'</b>':'')+n.name+'</button>'
   const displayPins=calc&&g.kind==='Gate'?ports.filter(p=>driverFor(p)&&[driverFor(p),driverFor(p)+' dark'].includes(g.name)):[]
   const targets=displayPins.map(p=>'<button class="pin dst" data-port="'+p+'">'+p+' · '+(p[0]==='L'?'left ':'right ')+positions[ports.indexOf(p)%7]+'</button>').join('')+dest.filter(n=>n.kind!=='Segment').map(n=>pin(n,'dst')).join('')
   const segment=g.kind==='Segment'
-  const heading=segment?(g.unused?'No wire':g.from.map(id=>nodes[id].cell).join(' + '))+' → '+g.name:(g.cell?g.cell+' · ':'')+g.name
+  const heading=plan.wide&&g.output?nodes[g.from[0]].cell+' → '+g.name:segment?(g.unused?'No wire':g.from.map(id=>nodes[id].cell).join(' + '))+' → '+g.name:(g.cell?g.cell+' · ':'')+g.name
   const list=g.from.map(id=>pin(nodes[id],'src')).join('')
-  const next=segment?nodes[active+1]:gates[k+1]
-  const place=segment?g.unused?'Leave this bar off. No wire needed.':'Click '+g.cell+' first, then the '+g.group.toLowerCase()+' bar ('+g.name+').'+(includeDark?' Repeat with '+nodes[g.from[1]].cell+' painted black. Set Additive off.':' Use one bulb per bar.'):g.cell?'Row '+(calc?g.cell[0]:g.row+1)+', column '+(calc?g.cell.slice(1):g.col+1):'Left of the gate grid'
-  side.innerHTML='<div class="row"><strong>'+(k>=0?'Gate '+(k+1)+' of '+gates.length:g.kind)+'</strong><button id="wireSave">Save ↓</button></div>'+
+  const sequence=plan.wide&&g.output?nodes.filter(n=>n.output):gates
+  const pos=sequence.indexOf(g)
+  const next=segment?nodes[active+1]:sequence[pos+1]
+  const place=plan.wide?(g.description||g.kind)+' · Grid ('+(g.col+1)+', '+(g.row+1)+') from A1, counting A1 as (1, 1).':segment?g.unused?'Leave this bar off. No wire needed.':'Click '+g.cell+' first, then the '+g.group.toLowerCase()+' bar ('+g.name+').'+(includeDark?' Repeat with '+nodes[g.from[1]].cell+' painted black. Set Additive off.':' Use one bulb per bar.'):g.cell?'Row '+(calc?g.cell[0]:g.row+1)+', column '+(calc?g.cell.slice(1):g.col+1):'Left of the gate grid'
+  side.innerHTML='<div class="row"><strong>'+(k>=0?(plan.wide?'Grid part ':'Gate ')+(k+1)+' of '+gates.length:g.kind)+'</strong><button id="wireSave">Save ↓</button></div>'+
    (calc?'<div class="mapOpts"><label><input id="dark" type="checkbox" '+(includeDark?'checked':'')+'> Display Blocks (+9) · off for bulbs</label><label><input id="loop" type="checkbox" '+(plan.buffered?'checked':'')+'> Buffered loops (+10)</label></div>':'')+
    '<div class="mapInfo">'+(expanded?'<div class="ports">'+ports.map((p,j)=>'<button data-port="'+p+'" style="grid-area:'+['1/2','2/3','4/3','5/2','4/1','2/1','3/2'][j%7].split('/').map((v,k)=>Number(v)+(k&&j>=7?4:0)).join('/')+'" title="'+(j<7?'Left':'Right')+' '+positions[j%7]+' · '+(plan.byName.get(driverFor(p))?.cell||'unused')+'" class="'+(values.get(p)?'lit ':'')+((segment?p===g.name:displayPins.includes(p))?'currentPort':'')+'">'+p+'</button>').join('')+'</div>':'')+'<small>'+g.group+'</small><h2>'+heading+'</h2><div>'+place+'</div>'+(setting(g)?'<p>'+setting(g)+'</p>':'')+
    (g.op?'<div class="settings row"><b>Mode &nbsp; '+g.op+'</b><b>NOT &nbsp; '+(g.inv?'On':'Off')+'</b></div>':'')+
@@ -277,14 +358,25 @@ function gateMap(start,expanded=false){
    (displayPins.length&&includeDark?'<p>Paint this gate '+(g.name.endsWith(' dark')?'black':'bright')+'. Bind both color drivers to each bar with Additive off.</p>':'')+
    (feedback?'<p>Purple means bind both ways. Place both gates first.</p>':'')+
    (calc&&k>=0&&k<(plan.buffered?3:2)?'<p>Press Reset, then pulse +. Second should stay on until Reset. If two-way bindings fail, try Buffered loops.</p>':'')+
-   '<p>Count rows from the top in Top view. Use the Binding Tool to follow the arrows. '+(calc?'Space gate centers 2 studs apart in both directions.':'Align the first part of each column with row A. Space the gate centers 2 studs apart.')+'</p></div>'+
-   '<div class="row mapMoves"><button id="mapPrev" '+((segment?g.name==='La':k<=0)?'disabled':'')+'>← Back</button><button id="mapNext" class="black">'+(next?segment?'Next bar →':'Next gate →':'Done')+'</button></div>'
+   '<p>Count rows from the top in Top view. Use the Binding Tool to follow the arrows. '+(plan.wide?'Use equal spacing. Buttons are to the left of A1. D1 to D3 read across the upper row and D4 to D6 across the lower row.':calc?'Space gate centers 2 studs apart in both directions.':'Align the first part of each column with row A. Space the gate centers 2 studs apart.')+'</p></div>'+
+   '<div class="row mapMoves"><button id="mapPrev" '+((segment?g.name==='La':pos<=0)?'disabled':'')+'>← Back</button><button id="mapNext" class="black">'+(next?segment?'Next bar →':plan.wide&&g.output?'Next bulb →':'Next gate →':'Done')+'</button></div>'
+  if(plan.wide){
+   const jump=document.createElement('input')
+   jump.placeholder='Find A1, D1a, Busy or Key 7'
+   jump.className='key';jump.setAttribute('aria-label','Find part')
+   jump.onkeydown=e=>{
+    if(e.key!=='Enter')return
+    const n=nodes.find(n=>n.cell.toLowerCase()===jump.value.trim().toLowerCase())
+    if(n){choose(n.id);studio.focus(n.id)}else jump.select()
+   }
+   side.prepend(jump)
+  }
   side.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>choose(+b.dataset.i))
   side.querySelectorAll('[data-port]').forEach(b=>b.onclick=()=>{
    if(!expanded){expanded=true;overhead=true;build()}
    choose(nodes.findIndex(n=>n.kind==='Segment'&&n.name===b.dataset.port))
   })
-  click('mapPrev',()=>choose(segment?active-1:gates[k-1].id))
+  click('mapPrev',()=>choose(segment?active-1:sequence[pos-1].id))
   click('mapNext',()=>next?choose(next.id):dialog.close())
   click('wireSave',()=>by('save').click())
   if(calc){
@@ -308,6 +400,7 @@ function gateMap(start,expanded=false){
  click('mapTags',()=>studio.labels())
  dialog.addEventListener('close',()=>{studio.dispose();dialog.classList.remove('mapMode');dialog.onkeydown=null},{once:true})
  dialog.onkeydown=e=>{
+  if(e.target.tagName==='INPUT')return
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();by(e.key==='ArrowRight'?'mapNext':'mapPrev').click()}
  }
  build()
@@ -317,6 +410,10 @@ const recents=()=>JSON.parse(localStorage.getItem('boat-history')||'[]')
 let pending
 async function ask(prompt,local=false){
  if(!prompt||by('send').disabled)return
+ if(/\b(?:3|three)[ -]?digit calculator\b/i.test(prompt)){
+  by('idea').value='';by('idea').blur();by('notice').hidden=true
+  loadWide();return
+ }
  const preset=Object.values(mechanics).flat().find(m=>m.title.toLowerCase()===prompt.trim().toLowerCase())
  if(preset||isCalculator(prompt)){
   by('notice').hidden=true
@@ -369,7 +466,7 @@ click('examples',()=>{
    section.open=!!q&&!section.hidden
   }
  }
- for(const [category,items] of Object.entries({...mechanics,'Logic and calculators':[calculatorTitle,...examples]})){
+ for(const [category,items] of Object.entries({'Calculators':[wideTitle,calculatorTitle],...mechanics,'Logic circuits':examples})){
   const section=document.createElement('details')
   section.className='examplesGroup'
   const heading=document.createElement('summary')
@@ -396,15 +493,17 @@ click('project',()=>{
  by('request').textContent=question
  click('edit',()=>{dialog.close();by('idea').value=question;by('idea').focus()})
 })
-click('help',()=>modal('How to build','<p>Describe a circuit or choose Examples. Examples work without a key. For open-ended prompts, connect Gemini or OpenAI in AI settings. For precise rules use A AND (B OR NOT C).</p><p>In Build a Boat for Treasure, use the Building Tool to place parts. Top view shows the columns from left to right and rows from top to bottom. Spacing is flexible.</p><p>Use the Property Tool for gates and the Binding Tool for connections. The lines show bindings. You do not need physical wires.</p><p>Green means on. Blue lines show the current binding step. Click a gate for settings or the live result for all switches. Right-drag to pan.</p><p>Click sensors to simulate detection. Hold a marked key for a seat or remote. Delays use seconds. Mechanical outputs preview the signal only. Binary addition supports up to 8 bits. The Lever calculator has its own memory simulation. Use 1–9, +, − and Escape for Reset. Test feedback in Roblox before building the full circuit.</p>'))
+click('help',()=>modal('How to build','<p>Describe a circuit or choose Examples. Examples work without a key. For open-ended prompts, connect Gemini or OpenAI in AI settings. For precise rules use A AND (B OR NOT C).</p><p>In Build a Boat for Treasure, use the Building Tool to place parts. Top view shows the columns from left to right and rows from top to bottom. Spacing is flexible.</p><p>Use the Property Tool for gates and the Binding Tool for connections. The lines show bindings. You do not need physical wires.</p><p>Green means on. Blue lines show the current binding step. Click a gate for settings or the live result for all switches. Right-drag to pan.</p><p>To use Boat Binder, export JSON and import it in the Windows app. Match the 3D gate map in Top view, then hover each requested part in Roblox and press F6. Test one link with F7 and verify it before F8. Press Esc to stop. Click sensors to simulate detection. Hold a marked key for a seat or remote. Delays use seconds. Mechanical outputs preview the signal only. Binary addition supports up to 8 bits. The Lever calculator has its own memory simulation. Use 1–9, +, − and Escape for Reset. Test feedback in Roblox before building the full circuit.</p>'))
 click('save',()=>{
+ if(plan.wide)return download([wideTitle,...steps.map(s=>s.title+' — '+s.body),...plan.nodes.map(n=>[n.cell,n.kind,n.name,n.op+(n.inv?' +NOT':''),n.seconds?n.seconds+' s':'','Grid '+(n.col+1)+','+(n.row+1),n.description||'',n.from.length?'From '+n.from.map(i=>plan.nodes[i].cell).join(', '):''].filter(Boolean).join(' · '))].join('\n'),'txt')
  const text=plan.mode==='lever'?wiringText(plan,includeDark):[plan.title,question,plan.info,'Use Top view. Count columns from left and rows from top.',...plan.nodes.map(n=>n.kind+' '+n.name+' · column '+(n.col+1)+', row '+(n.row+1)),...steps.map((s,i)=>[i+1+'. '+s.title,s.body,s.settings?s.settings.op+' On, other operators Off, NOT '+(s.settings.inv?'On':'Off'):'',...(s.links||[]).map(([a,b])=>names([a])+' → '+names([b]))].filter(Boolean).join('\n'))].join('\n\n')
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download='Boat Logic - '+plan.title+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ download(text,'txt')
 })
 $('form').onsubmit=e=>{e.preventDefault();ask(by('idea').value.trim())}
 by('idea').oninput=()=>by('notice').hidden=true
 document.onpointermove=e=>{const el=e.target.closest('.glass');if(el)el.style.setProperty('--x',e.clientX-el.getBoundingClientRect().left+'px')}
 function emptyWorkspace(){
+ document.body.classList.remove('wide')
  pending?.abort();pending=null;by('send').disabled=false
  clearTimers();plan=null
  document.body.classList.add('empty')
@@ -420,12 +519,14 @@ function emptyWorkspace(){
 function restore(){
  const saved=JSON.parse(localStorage.getItem('boat-session')||'null')
  if(!saved)return emptyWorkspace()
+ if(saved.rule===wideTitle)return loadWide(saved)
  if(saved.rule===calculatorTitle)loadLever(saved.question,saved)
  else load({...generate(saved.rule||saved.question),rule:saved.rule},saved.question,saved)
 }
 function route(){
  if(dialog.open)dialog.close()
  try{
+  if(location.hash==='#three-digit')return loadWide()
   if(location.hash==='#gate-map'||location.hash==='#calculator'){
    const map=location.hash==='#gate-map'
    const saved=JSON.parse(localStorage.getItem('boat-session')||'null')
