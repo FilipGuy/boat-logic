@@ -11,6 +11,20 @@ export function binderFile(title,nodes){
  if(feedback)links.sort(([a],[b])=>Number(a===feedback.id)-Number(b===feedback.id))
  return {format:'boat-logic/1',title,parts,links}
 }
+export function splitBinderFile(file){
+ const gates=file.parts.filter(p=>p.role==='gate')
+ const middle=Math.ceil(gates.length/2)
+ const first=new Set(gates.slice(0,middle).map(p=>p.id))
+ const half=id=>first.has(id)?1:2
+ const sections=[1,2].map(number=>{
+  const ids=new Set(file.parts.filter(p=>p.role!=='gate'||half(p.id)===number).map(p=>p.id))
+  const links=file.links.filter(([a,b])=>ids.has(a)&&ids.has(b))
+  return {...file,title:file.title+' · layout '+number,parts:file.parts.filter(p=>ids.has(p.id)),links}
+ })
+ const bridge=file.links.filter(([a,b])=>file.parts.find(p=>p.id===a)?.role==='gate'&&
+  file.parts.find(p=>p.id===b)?.role==='gate'&&half(a)!==half(b))
+ return [...sections,{...file,title:file.title+' · between layouts',links:bridge}]
+}
 export function leverFile(plan,dark){
  const gates=dark?plan.gates:plan.gates.slice(0,-9)
  const ids=new Map([...gates,...keys.map(name=>({name}))].map((n,i)=>[n.name,i]))

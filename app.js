@@ -1,5 +1,5 @@
 import {wideTitle,pad,buildWide,machine} from './wide.js'
-import {binderFile,leverFile} from './binder-file.js'
+import {binderFile,leverFile,splitBinderFile} from './binder-file.js'
 import {design} from './provider.js'
 const published=document.documentElement.hasAttribute('data-static')
 let session
@@ -265,9 +265,18 @@ function loadWide(saved){
  showBuild()
  history.replaceState(null,'','#three-digit')
  by('parts').className='calc'
- by('parts').innerHTML='<div class="wideCount">'+total+' gates · 3 delays · '+wires+' links</div><button id="wiring">Save wiring ↓</button><button id="findLamp">Find a bulb</button>'
+ by('parts').innerHTML='<div class="wideCount">'+total+' gates · 3 delays · '+wires+' links</div><button id="wiring">Save wiring ↓</button><button id="findLamp">Find a bulb</button><button id="splitLayout">Two layouts ↓</button>'
  click('wiring',()=>by('save').click())
  click('findLamp',()=>gateMap(plan.nodes.find(n=>n.name==='D1a').id))
+ click('splitLayout',()=>{
+  const files=splitBinderFile(binderFile(plan.title,plan.nodes))
+  list('Build in two layouts',files.map((f,i)=>['Layout 1','Layout 2','Connect layouts'][i]+' · '+f.links.length+' bindings'),(_,i)=>{
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob([JSON.stringify(files[i])],{type:'application/json'}))
+   a.download='Boat Logic - '+files[i].title+'.json'
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  })
+ })
  by('how').textContent='Press buttons or type · Enter = · Esc resets'
  by('widePad').innerHTML='<div class="wideFace"><span id="equation"></span><output id="answer"></output></div><div class="wideKeys">'+pad.map(k=>'<button data-key="'+k+'" class="'+(k==='='?'black':isNaN(k)?'operator':'')+'">'+k+'</button>').join('')+'</div><small id="wideStatus"></small>'
  by('widePad').querySelectorAll('button').forEach(b=>b.onclick=()=>widePress(b.dataset.key))
